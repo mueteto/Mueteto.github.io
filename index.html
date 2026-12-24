@@ -55,12 +55,13 @@ dialog button{width:100%;padding:12px;background:var(--acc);color:var(--on);font
 <p>2. Yan yana ya da çapraz komşu sayılara sırayla dokun.</p>
 <p>3. Toplam hedefe eşit olunca puan kazanırsın. Hedefi aşarsan bir hamle yanar.</p>
 <p>4. Seçimi geri almak için seçili sayıya tekrar dokun.</p>
-<p>5. Süreli modda 60 saniyede en yüksek puanı topla.</p>
+<p>5. 4. seviyeden itibaren süre de var; ilk dokunuşta başlar.</p>
+<p>6. Süreli modda 60 saniyede en yüksek puanı topla.</p>
 <form method="dialog"><button>Oyna</button></form>
 </dialog>
 <script>
 const N=5,$=id=>document.getElementById(id);
-let g,sel,target,sol,score,moves,level=1,goal,hinted,done,daily=false,R=Math.random,sound=true,ac,timed=false,left,timer;
+let g,sel,target,sol,score,moves,level=1,goal,hinted,done,daily=false,R=Math.random,sound=true,ac,timed=false,left,timer,limit;
 const today=()=>new Date().toLocaleDateString("sv");
 try{level=+localStorage.getItem('ht-level')||1}catch(e){}
 const rnd=()=>1+Math.floor(R()*9);
@@ -91,7 +92,7 @@ function newTarget(){
 }
 function say(t,bad){$('msg').textContent=t;$('msg').className=bad?'bad':''}
 function draw(){
-  $('score').textContent=score;$('mlabel').textContent=timed?'Süre':'Hamle';$('moves').textContent=timed?left+' sn':moves;$('level').textContent=timed?'Süreli':daily?'Günlük':level;$('score').textContent=daily||timed?score:score+'/'+goal;
+  $('score').textContent=score;$('mlabel').textContent=timed?'Süre':'Hamle';$('moves').textContent=timed?left+' sn':moves+(limit?' · '+left+' sn':'');$('level').textContent=timed?'Süreli':daily?'Günlük':level;$('score').textContent=daily||timed?score:score+'/'+goal;
   $('target').textContent=target;
   [...$('board').children].forEach((b,i)=>{
     b.textContent=g[i];
@@ -101,10 +102,11 @@ function draw(){
 }
 function tap(i){
   if(!moves||done)return;
-  if(timed&&!timer){const end=Date.now()+60000;timer=setInterval(()=>{
-    left=Math.max(0,Math.ceil((end-Date.now())/1000));$('moves').textContent=left+' sn';
+  if(limit&&!timer){const end=Date.now()+limit*1000;timer=setInterval(()=>{
+    left=Math.max(0,Math.ceil((end-Date.now())/1000));draw();
     if(!left){
       clearInterval(timer);done=true;sel=[];
+      if(!timed){say('Süre doldu! Tekrar dene.',true);beep(392,262);draw();return}
       let b=score;try{b=Math.max(score,+localStorage.getItem('ht-time')||0);localStorage.setItem('ht-time',b)}catch(e){}
       say('Süre bitti! Puanın: '+score+' · Rekorun: '+b);beep(392,262);$('shareBtn').hidden=false;draw();
     }},250)}
@@ -128,10 +130,10 @@ function tap(i){
         $('shareBtn').hidden=false;
       }
     }else if(!timed&&score>=goal){
-      done=true;say('Seviye '+level+' tamam!');
+      done=true;clearInterval(timer);say('Seviye '+level+' tamam!');
       try{localStorage.setItem('ht-level',level+1)}catch(e){}
       $('newBtn').textContent='Sonraki seviye';
-    }else if(!moves)say('Hamle bitti. Tekrar dene!',true);
+    }else if(!moves){clearInterval(timer);say('Hamle bitti. Tekrar dene!',true)}
   }
   draw();
 }
@@ -139,19 +141,19 @@ function start(){
   sel=[];R=daily?seeded(+today().replace(/-/g,'')):Math.random;
   g=Array.from({length:N*N},rnd);
   $('shareBtn').hidden=true;$('shareBtn').textContent='Puanımı paylaş';
-  clearInterval(timer);timer=0;left=60;
+  clearInterval(timer);timer=0;limit=timed?60:!daily&&level>3?Math.max(60,90-(level-4)*5):0;left=limit;
   score=0;moves=timed?Infinity:daily?10:15;goal=Math.min(50+(level-1)*10,200);hinted=false;done=false;newTarget();
   $('newBtn').textContent='Baştan dene';
   $('dayBtn').textContent=daily?'Seviyelere dön':'Günlük bulmaca';
   $('timeBtn').textContent=timed?'Seviyelere dön':'Süreli mod';
-  say(timed?'60 saniye! İlk dokunuşta süre başlar':daily?'10 hamlede en yüksek puanı topla':goal+' puana ulaş');draw();
+  say(timed?'60 saniye! İlk dokunuşta süre başlar':daily?'10 hamlede en yüksek puanı topla':goal+' puana ulaş'+(limit?' · '+limit+' saniyen var':''));draw();
 }
 for(let i=0;i<N*N;i++){const b=document.createElement('button');b.onclick=()=>tap(i);$('board').append(b)}
 $('hintBtn').onclick=()=>{if(!moves||done||hinted)return;hinted=true;score=Math.max(0,score-5);sel=[];say('Sarı kareleri dene');draw()};
-$('dayBtn').onclick=()=>{if(done&&!daily&&!timed)level++;daily=!daily;timed=false;start()};
-$('timeBtn').onclick=()=>{if(done&&!daily&&!timed)level++;timed=!timed;daily=false;start()};
+$('dayBtn').onclick=()=>{if(done&&score>=goal&&!daily&&!timed)level++;daily=!daily;timed=false;start()};
+$('timeBtn').onclick=()=>{if(done&&score>=goal&&!daily&&!timed)level++;timed=!timed;daily=false;start()};
 $('sndBtn').onclick=()=>{sound=!sound;$('sndBtn').textContent='Ses: '+(sound?'açık':'kapalı')};
-$('newBtn').onclick=()=>{if(done&&!daily&&!timed)level++;start()};
+$('newBtn').onclick=()=>{if(done&&score>=goal&&!daily&&!timed)level++;start()};
 $('shareBtn').onclick=async()=>{
   const what=timed?'60 saniyelik mod':'günlük bulmaca ('+today().split('-').reverse().join('.')+')';
   const text='Hedef Toplam '+what+': '+score+' puan 🎯 Beni geçebilir misin? https://mueteto.github.io';
