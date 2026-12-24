@@ -40,12 +40,12 @@ dialog button{width:100%;padding:12px;background:var(--acc);color:var(--on);font
 <body>
 <main>
 <h1>Hedef Toplam</h1>
-<div class="stats"><span>Seviye <b id="level"></b></span><span>Puan <b id="score"></b></span><span>Hamle <b id="moves"></b></span></div>
+<div class="stats"><span>Seviye <b id="level"></b></span><span>Puan <b id="score"></b></span><span><span id="mlabel">Hamle</span> <b id="moves"></b></span></div>
 <div id="target"></div>
 <div id="msg" aria-live="polite"></div>
 <div id="board"></div>
 <div class="row"><button id="shareBtn" hidden>Puanımı paylaş</button></div>
-<div class="row"><button id="dayBtn">Günlük bulmaca</button><button id="sndBtn">Ses: açık</button></div>
+<div class="row"><button id="timeBtn">Süreli mod</button><button id="dayBtn">Günlük bulmaca</button><button id="sndBtn">Ses: açık</button></div>
 <div class="row"><button id="hintBtn">İpucu (−5)</button><button id="newBtn">Baştan dene</button></div>
 <button id="helpBtn">Nasıl oynanır?</button>
 </main>
@@ -55,11 +55,12 @@ dialog button{width:100%;padding:12px;background:var(--acc);color:var(--on);font
 <p>2. Yan yana ya da çapraz komşu sayılara sırayla dokun.</p>
 <p>3. Toplam hedefe eşit olunca puan kazanırsın. Hedefi aşarsan bir hamle yanar.</p>
 <p>4. Seçimi geri almak için seçili sayıya tekrar dokun.</p>
+<p>5. Süreli modda 60 saniyede en yüksek puanı topla.</p>
 <form method="dialog"><button>Oyna</button></form>
 </dialog>
 <script>
 const N=5,$=id=>document.getElementById(id);
-let g,sel,target,sol,score,moves,level=1,goal,hinted,done,daily=false,R=Math.random,sound=true,ac;
+let g,sel,target,sol,score,moves,level=1,goal,hinted,done,daily=false,R=Math.random,sound=true,ac,timed=false,left,timer;
 const today=()=>new Date().toLocaleDateString("sv");
 try{level=+localStorage.getItem('ht-level')||1}catch(e){}
 const rnd=()=>1+Math.floor(R()*9);
@@ -79,7 +80,7 @@ const sum=p=>p.reduce((s,i)=>s+g[i],0);
 function newTarget(){
   // seviye arttıkça daha uzun zincirler
   const max=level<3?2:level<7?3:level<12?4:5;
-  const len=daily?(R()<.5?3:4):max-(max>2&&R()<.4?1:0);
+  const len=timed?(R()<.5?2:3):daily?(R()<.5?3:4):max-(max>2&&R()<.4?1:0);
   let p=[Math.floor(R()*N*N)];
   while(p.length<len){
     const c=[...g.keys()].filter(i=>!p.includes(i)&&adj(i,p[p.length-1]));
@@ -90,7 +91,7 @@ function newTarget(){
 }
 function say(t,bad){$('msg').textContent=t;$('msg').className=bad?'bad':''}
 function draw(){
-  $('score').textContent=score;$('moves').textContent=moves;$('level').textContent=daily?'Günlük':level;$('score').textContent=daily?score:score+'/'+goal;
+  $('score').textContent=score;$('mlabel').textContent=timed?'Süre':'Hamle';$('moves').textContent=timed?left+' sn':moves;$('level').textContent=timed?'Süreli':daily?'Günlük':level;$('score').textContent=daily||timed?score:score+'/'+goal;
   $('target').textContent=target;
   [...$('board').children].forEach((b,i)=>{
     b.textContent=g[i];
@@ -100,6 +101,13 @@ function draw(){
 }
 function tap(i){
   if(!moves||done)return;
+  if(timed&&!timer){const end=Date.now()+60000;timer=setInterval(()=>{
+    left=Math.max(0,Math.ceil((end-Date.now())/1000));$('moves').textContent=left+' sn';
+    if(!left){
+      clearInterval(timer);done=true;sel=[];
+      let b=score;try{b=Math.max(score,+localStorage.getItem('ht-time')||0);localStorage.setItem('ht-time',b)}catch(e){}
+      say('Süre bitti! Puanın: '+score+' · Rekorun: '+b);beep(392,262);$('shareBtn').hidden=false;draw();
+    }},250)}
   const at=sel.indexOf(i);
   if(at>=0){sel.length=at;say(sel.length?'Toplam: '+sum(sel):'Seçim temizlendi')}
   else if(sel.length&&!adj(i,sel[sel.length-1])){say('Sadece yan yana ya da çapraz komşu seçebilirsin',true);beep(160)}
@@ -119,7 +127,7 @@ function tap(i){
         say('Bugünkü puanın: '+score+' · En iyin: '+b);
         $('shareBtn').hidden=false;
       }
-    }else if(score>=goal){
+    }else if(!timed&&score>=goal){
       done=true;say('Seviye '+level+' tamam!');
       try{localStorage.setItem('ht-level',level+1)}catch(e){}
       $('newBtn').textContent='Sonraki seviye';
@@ -131,18 +139,22 @@ function start(){
   sel=[];R=daily?seeded(+today().replace(/-/g,'')):Math.random;
   g=Array.from({length:N*N},rnd);
   $('shareBtn').hidden=true;$('shareBtn').textContent='Puanımı paylaş';
-  score=0;moves=daily?10:15;goal=Math.min(50+(level-1)*10,200);hinted=false;done=false;newTarget();
+  clearInterval(timer);timer=0;left=60;
+  score=0;moves=timed?Infinity:daily?10:15;goal=Math.min(50+(level-1)*10,200);hinted=false;done=false;newTarget();
   $('newBtn').textContent='Baştan dene';
   $('dayBtn').textContent=daily?'Seviyelere dön':'Günlük bulmaca';
-  say(daily?'10 hamlede en yüksek puanı topla':goal+' puana ulaş');draw();
+  $('timeBtn').textContent=timed?'Seviyelere dön':'Süreli mod';
+  say(timed?'60 saniye! İlk dokunuşta süre başlar':daily?'10 hamlede en yüksek puanı topla':goal+' puana ulaş');draw();
 }
 for(let i=0;i<N*N;i++){const b=document.createElement('button');b.onclick=()=>tap(i);$('board').append(b)}
 $('hintBtn').onclick=()=>{if(!moves||done||hinted)return;hinted=true;score=Math.max(0,score-5);sel=[];say('Sarı kareleri dene');draw()};
-$('dayBtn').onclick=()=>{if(done&&!daily)level++;daily=!daily;start()};
+$('dayBtn').onclick=()=>{if(done&&!daily&&!timed)level++;daily=!daily;timed=false;start()};
+$('timeBtn').onclick=()=>{if(done&&!daily&&!timed)level++;timed=!timed;daily=false;start()};
 $('sndBtn').onclick=()=>{sound=!sound;$('sndBtn').textContent='Ses: '+(sound?'açık':'kapalı')};
-$('newBtn').onclick=()=>{if(done)level++;start()};
+$('newBtn').onclick=()=>{if(done&&!daily&&!timed)level++;start()};
 $('shareBtn').onclick=async()=>{
-  const text='Hedef Toplam günlük bulmaca ('+today().split('-').reverse().join('.')+'): '+score+' puan 🎯 Beni geçebilir misin? https://mueteto.github.io';
+  const what=timed?'60 saniyelik mod':'günlük bulmaca ('+today().split('-').reverse().join('.')+')';
+  const text='Hedef Toplam '+what+': '+score+' puan 🎯 Beni geçebilir misin? https://mueteto.github.io';
   try{if(navigator.share){await navigator.share({text});return}}catch(e){if(e.name==='AbortError')return}
   try{await navigator.clipboard.writeText(text);$('shareBtn').textContent='Kopyalandı'}catch(e){say(text)}
 };
