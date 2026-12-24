@@ -44,6 +44,7 @@ dialog button{width:100%;padding:12px;background:var(--acc);color:var(--on);font
 <div id="target"></div>
 <div id="msg" aria-live="polite"></div>
 <div id="board"></div>
+<div class="row"><button id="shareBtn" hidden>Puanımı paylaş</button></div>
 <div class="row"><button id="dayBtn">Günlük bulmaca</button><button id="sndBtn">Ses: açık</button></div>
 <div class="row"><button id="hintBtn">İpucu (−5)</button><button id="newBtn">Baştan dene</button></div>
 <button id="helpBtn">Nasıl oynanır?</button>
@@ -116,6 +117,7 @@ function tap(i){
         done=true;let b=score;
         try{b=Math.max(score,+localStorage.getItem('ht-day-'+today())||0);localStorage.setItem('ht-day-'+today(),b)}catch(e){}
         say('Bugünkü puanın: '+score+' · En iyin: '+b);
+        $('shareBtn').hidden=false;
       }
     }else if(score>=goal){
       done=true;say('Seviye '+level+' tamam!');
@@ -128,6 +130,7 @@ function tap(i){
 function start(){
   sel=[];R=daily?seeded(+today().replace(/-/g,'')):Math.random;
   g=Array.from({length:N*N},rnd);
+  $('shareBtn').hidden=true;$('shareBtn').textContent='Puanımı paylaş';
   score=0;moves=daily?10:15;goal=Math.min(50+(level-1)*10,200);hinted=false;done=false;newTarget();
   $('newBtn').textContent='Baştan dene';
   $('dayBtn').textContent=daily?'Seviyelere dön':'Günlük bulmaca';
@@ -138,6 +141,11 @@ $('hintBtn').onclick=()=>{if(!moves||done||hinted)return;hinted=true;score=Math.
 $('dayBtn').onclick=()=>{if(done&&!daily)level++;daily=!daily;start()};
 $('sndBtn').onclick=()=>{sound=!sound;$('sndBtn').textContent='Ses: '+(sound?'açık':'kapalı')};
 $('newBtn').onclick=()=>{if(done)level++;start()};
+$('shareBtn').onclick=async()=>{
+  const text='Hedef Toplam günlük bulmaca ('+today().split('-').reverse().join('.')+'): '+score+' puan 🎯 Beni geçebilir misin? https://mueteto.github.io';
+  try{if(navigator.share){await navigator.share({text});return}}catch(e){if(e.name==='AbortError')return}
+  try{await navigator.clipboard.writeText(text);$('shareBtn').textContent='Kopyalandı'}catch(e){say(text)}
+};
 $('helpBtn').onclick=()=>$('help').showModal();
 start();
 try{if(!localStorage.getItem('ht-help')){$('help').showModal();localStorage.setItem('ht-help','1')}}catch(e){}
